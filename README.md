@@ -10,6 +10,12 @@ Progressive delivery that a release cannot talk its way through. Every CloudCart
 
 Missing, NaN or too-thin data is **Inconclusive**, which pauses the rollout. It never counts as a pass.
 
+| Progressive delivery | Overview |
+|---|---|
+| ![Progressive delivery](docs/images/rcc-delivery.png) | ![Overview](docs/images/rcc-overview.png) |
+| **DORA metrics** | **CloudCart Fault Lab** |
+| ![DORA](docs/images/rcc-dora.png) | ![Fault Lab](docs/images/cloudcart-fault-lab.png) |
+
 ---
 
 ## What is in the box
