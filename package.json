@@ -1,0 +1,19 @@
+{
+  "name": "metric-driven-gitops",
+  "private": true,
+  "description": "Frontend workspaces: shared design system, CloudCart store UI and the Release Control Center UI.",
+  "workspaces": [
+    "packages/design-system",
+    "cloudcart/frontend",
+    "release-control-center/frontend"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
