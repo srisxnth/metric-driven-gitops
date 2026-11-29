@@ -1,0 +1,74 @@
+server:
+  port: ${PORT:8081}
+  shutdown: graceful
+
+spring:
+  application:
+    name: cloudcart-backend
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:h2:mem:cloudcart;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+cloudcart:
+  release:
+    version: ${APP_VERSION:v1.2.0}
+    revision: ${GIT_SHA:local}
+    environment: ${APP_ENV:local}
+  security:
+    # Injected from a Kubernetes Secret (REQ-S02). Empty => fault-lab writes are rejected.
+    operator-token: ${CLOUDCART_OPERATOR_TOKEN:}
+  fault-lab:
+    enabled: ${FAULT_LAB_ENABLED:false}
+    scope: ${FAULT_LAB_SCOPE:CANARY_ONLY}
+    pod-labels-file: ${POD_LABELS_FILE:/etc/podinfo/labels}
+    startup-mode: ${FAULT_STARTUP_MODE:NORMAL}
+    max-duration: ${FAULT_MAX_DURATION:15m}
+    default-duration: 5m
+    latency: 2500ms
+    error-ratio: 0.5
+    cpu-threads: 2
+    memory-megabytes: 128
+  inventory:
+    auto-replenish: ${INVENTORY_AUTO_REPLENISH:true}
+    replenish-interval: PT30S
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    distribution:
+      # Histogram buckets so Prometheus can estimate P95 with histogram_quantile (report §2.5, REQ-Q02).
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 50ms,100ms,250ms,500ms,750ms,1000ms,2500ms,5000ms
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 10s
+  info:
+    build:
+      enabled: true
+
+logging:
+  pattern:
+    level: "%5p [version=${APP_VERSION:v1.2.0},revision=${GIT_SHA:local}]"

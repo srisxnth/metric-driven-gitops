@@ -1,0 +1,8 @@
+cloudcart:
+  security:
+    operator-token: test-operator-token
+  fault-lab:
+    enabled: true
+    scope: ALL
+  inventory:
+    auto-replenish: false

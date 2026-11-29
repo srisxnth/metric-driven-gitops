@@ -1,0 +1,67 @@
+server:
+  port: ${PORT:8090}
+  shutdown: graceful
+
+spring:
+  application:
+    name: release-control-center
+  datasource:
+    url: ${DB_URL:jdbc:h2:mem:rcc;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+
+rcc:
+  mode: ${RCC_MODE:simulation}           # simulation | kubernetes
+  cluster-label: ${RCC_CLUSTER_LABEL:kind-gitops-lab}
+  gitops-repository: ${RCC_GITOPS_REPO:srisxnth/metric-driven-gitops}
+  gitops-path: ${RCC_GITOPS_PATH:kubernetes/overlays/lab}
+  kubernetes:
+    namespaces: ${RCC_NAMESPACES:default}
+  argocd:
+    url: ${ARGOCD_URL:http://localhost:8080}
+    token: ${ARGOCD_TOKEN:}
+  prometheus:
+    url: ${PROMETHEUS_URL:http://localhost:9090}
+    timeout: 5s
+  cloudcart:
+    url: ${CLOUDCART_URL:http://localhost:8081}
+  simulation:
+    step-interval: ${SIM_STEP_INTERVAL:30s}
+    stable-tag: v1.2.0
+    candidate-tag: a82fc31
+    candidate-hash: a82fc31
+    auto-start: ${SIM_AUTO_START:true}
+  dora:
+    seed-demo-history: ${DORA_SEED_DEMO:false}
+    default-window-days: 7
+  gates:
+    http-success-min-percent: 98.0
+    p95-max-millis: 500.0
+    transaction-success-min-percent: 97.0
+    min-request-samples: 30
+    min-transaction-samples: 10
+    window: 2m
+    failure-limit: 1
+  security:
+    viewer-password: ${RCC_VIEWER_PASSWORD:}
+    operator-password: ${RCC_OPERATOR_PASSWORD:}
+    ingest-token: ${RCC_INGEST_TOKEN:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  info:
+    build:
+      enabled: true
