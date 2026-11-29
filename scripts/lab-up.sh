@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-command lab: kind + ingress-nginx + Argo CD + Argo Rollouts + secrets + the root GitOps application.
 # After this, Git is the only way anything changes (ADR-01).
+# shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 need kind kubectl docker
 
@@ -49,6 +50,7 @@ done
 [[ "${phase:-}" == "Healthy" ]] || die "rollout not Healthy yet (phase='${phase:-none}'); check: kubectl argo rollouts get rollout cloudcart-backend"
 
 ARGO_PW=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)
+# shellcheck source=/dev/null
 source "$ROOT/.lab-credentials"
 ok "lab is up"
 cat <<INFO
