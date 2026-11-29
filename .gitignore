@@ -1,0 +1,12 @@
+target/
+node_modules/
+dist/
+*.log
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.env
+evidence/runs/*
+!evidence/runs/.gitkeep
+coverage/
