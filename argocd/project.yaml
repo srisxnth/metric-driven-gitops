@@ -1,0 +1,22 @@
+# AppProject scoping what the capstone applications may deploy (ADR-01: Git is the source of truth).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: capstone
+  namespace: argocd
+spec:
+  description: Metric-driven GitOps capstone (CloudCart + Release Control Center)
+  sourceRepos:
+    - https://github.com/srisxnth/metric-driven-gitops.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: default }
+    - { server: https://kubernetes.default.svc, namespace: monitoring }
+    - { server: https://kubernetes.default.svc, namespace: argocd }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+  namespaceResourceWhitelist:
+    - { group: "*", kind: "*" }
+  orphanedResources:
+    warn: true

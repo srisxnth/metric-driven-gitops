@@ -1,0 +1,17 @@
+# GitOps desired state for CloudCart in the lab (Argo CD application "cloudcart").
+# The release workflow edits ONLY the image digest below and release.yaml (ADR-01: CI never touches the cluster).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: default
+resources:
+  - ../../../base/cloudcart
+  - ../../../../argo-rollouts
+patches:
+  - path: release.yaml
+    target:
+      kind: Rollout
+      name: cloudcart-backend
+images:
+  - name: cloudcart-backend
+    newName: ghcr.io/srisxnth/cloudcart-backend
+    newTag: v1.2.0

@@ -1,0 +1,55 @@
+# Shared PostgreSQL for stable and candidate revisions (report CHG-04). Schema changes are applied by
+# Flyway and must stay backward compatible so an aborted candidate never blocks rollback (R-06, REQ-OP03).
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudcart-db
+  labels: { app: cloudcart-db }
+spec:
+  selector: { app: cloudcart-db }
+  ports:
+    - { name: postgres, port: 5432, targetPort: postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cloudcart-db
+spec:
+  serviceName: cloudcart-db
+  replicas: 1
+  selector:
+    matchLabels: { app: cloudcart-db }
+  template:
+    metadata:
+      labels: { app: cloudcart-db }
+    spec:
+      securityContext:
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: postgres:16.4-alpine
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          env:
+            - { name: POSTGRES_DB, value: cloudcart }
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: cloudcart-db, key: username } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: cloudcart-db, key: password } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          readinessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d cloudcart"] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 1Gi } }

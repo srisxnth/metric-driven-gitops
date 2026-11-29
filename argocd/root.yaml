@@ -1,0 +1,22 @@
+# App-of-apps: `kubectl apply -f argocd/root.yaml` is the only manual apply; everything else syncs from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: capstone-root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/srisxnth/metric-driven-gitops.git
+    targetRevision: main
+    path: argocd
+    directory:
+      recurse: true
+      exclude: root.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

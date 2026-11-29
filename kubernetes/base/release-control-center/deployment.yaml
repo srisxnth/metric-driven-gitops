@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: release-control-center-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-control-center
+  labels: { app: release-control-center }
+spec:
+  replicas: 1                      # single writer for the embedded event store; use PostgreSQL to scale out
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: release-control-center }
+  template:
+    metadata:
+      labels: { app: release-control-center }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8090"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      serviceAccountName: release-control-center
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: release-control-center
+          image: release-control-center
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8090 }
+          env:
+            - { name: RCC_MODE, value: kubernetes }
+            - { name: RCC_NAMESPACES, value: default }
+            - { name: RCC_CLUSTER_LABEL, value: kind-gitops-lab }
+            - { name: RCC_GITOPS_REPO, value: srisxnth/metric-driven-gitops }
+            - { name: RCC_GITOPS_PATH, value: kubernetes/overlays/lab/cloudcart }
+            - { name: ARGOCD_URL, value: http://argocd-server.argocd.svc.cluster.local }
+            - { name: PROMETHEUS_URL, value: http://prometheus.monitoring.svc.cluster.local:9090 }
+            - { name: CLOUDCART_URL, value: http://cloudcart-backend-stable.default.svc.cluster.local }
+            - { name: DB_URL, value: "jdbc:h2:file:/data/rcc;MODE=PostgreSQL;AUTO_SERVER=FALSE" }
+            - name: ARGOCD_TOKEN
+              valueFrom: { secretKeyRef: { name: rcc-credentials, key: argocd-token, optional: true } }
+            - name: RCC_VIEWER_PASSWORD
+              valueFrom: { secretKeyRef: { name: rcc-credentials, key: viewer-password } }
+            - name: RCC_OPERATOR_PASSWORD
+              valueFrom: { secretKeyRef: { name: rcc-credentials, key: operator-password } }
+            - name: RCC_INGEST_TOKEN
+              valueFrom: { secretKeyRef: { name: rcc-credentials, key: ingest-token } }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: release-control-center-data }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: release-control-center
+spec:
+  selector: { app: release-control-center }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: release-control-center
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: rcc.lab.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: release-control-center, port: { name: http } }

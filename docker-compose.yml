@@ -1,0 +1,112 @@
+# Local lab (no Kubernetes needed): `docker compose up --build`, then open
+#   Release Control Center  http://localhost:8090   (operator / operator, viewer / viewer)
+#   CloudCart storefront    http://localhost:8081
+#   Grafana                 http://localhost:3000
+#   Prometheus              http://localhost:9090
+# The RCC runs in SIMULATION mode: it drives the 10/25/50/75/100% canary itself and scores the canary
+# container's real Prometheus series. Inject a fault on the canary from the RCC or CloudCart Fault Lab.
+name: metric-driven-gitops
+
+x-cloudcart: &cloudcart
+  build:
+    context: .
+    dockerfile: cloudcart/Dockerfile
+  image: cloudcart-backend:local
+  depends_on:
+    postgres: { condition: service_healthy }
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_DB: cloudcart
+      POSTGRES_USER: cloudcart
+      POSTGRES_PASSWORD: cloudcart-local
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cloudcart -d cloudcart"]
+      interval: 3s
+      retries: 20
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  cloudcart-stable:
+    <<: *cloudcart
+    ports: ["8081:8081"]
+    environment:
+      APP_VERSION: v1.2.0
+      GIT_SHA: stable
+      DB_URL: jdbc:postgresql://postgres:5432/cloudcart
+      DB_USER: cloudcart
+      DB_PASSWORD: cloudcart-local
+      FAULT_LAB_ENABLED: "false"
+      INVENTORY_AUTO_REPLENISH: "true"
+
+  cloudcart-canary:
+    <<: *cloudcart
+    ports: ["8082:8081"]
+    environment:
+      APP_VERSION: a82fc31
+      GIT_SHA: a82fc31e4b7d
+      DB_URL: jdbc:postgresql://postgres:5432/cloudcart
+      DB_USER: cloudcart
+      DB_PASSWORD: cloudcart-local
+      FAULT_LAB_ENABLED: "true"
+      FAULT_LAB_SCOPE: ALL
+      CLOUDCART_OPERATOR_TOKEN: local-operator-token
+      INVENTORY_AUTO_REPLENISH: "true"
+
+  release-control-center:
+    build:
+      context: .
+      dockerfile: release-control-center/Dockerfile
+    image: release-control-center:local
+    ports: ["8090:8090"]
+    environment:
+      RCC_MODE: simulation
+      RCC_CLUSTER_LABEL: docker-compose
+      PROMETHEUS_URL: http://prometheus:9090
+      CLOUDCART_URL: http://cloudcart-canary:8081
+      SIM_STEP_INTERVAL: 45s
+      DORA_SEED_DEMO: "true"
+      RCC_VIEWER_PASSWORD: viewer
+      RCC_OPERATOR_PASSWORD: operator
+      RCC_INGEST_TOKEN: local-ingest-token
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports: ["9090:9090"]
+    volumes:
+      - ./deploy/compose/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/canary-analysis.json
+    volumes:
+      - ./deploy/compose/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ./monitoring/grafana/providers.yaml:/etc/grafana/provisioning/dashboards/providers.yaml:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  # Store traffic split 90/10 between stable and canary, like the 10% canary step.
+  traffic-stable:
+    image: grafana/k6:0.55.0
+    command: ["run", "/scripts/store-traffic.js"]
+    environment: { BASE_URL: "http://cloudcart-stable:8081", RATE: "18", DURATION: "24h" }
+    volumes: ["./load-tests:/scripts:ro"]
+    depends_on: [cloudcart-stable]
+    restart: unless-stopped
+  traffic-canary:
+    image: grafana/k6:0.55.0
+    command: ["run", "/scripts/store-traffic.js"]
+    environment: { BASE_URL: "http://cloudcart-canary:8081", RATE: "6", DURATION: "24h" }
+    volumes: ["./load-tests:/scripts:ro"]
+    depends_on: [cloudcart-canary]
+    restart: unless-stopped
+
+volumes:
+  pgdata: {}

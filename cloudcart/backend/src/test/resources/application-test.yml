@@ -5,4 +5,5 @@ cloudcart:
     enabled: true
     scope: ALL
   inventory:
-    auto-replenish: false
+    auto-replenish: true
+    replenish-interval: PT1H

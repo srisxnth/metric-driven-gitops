@@ -1,0 +1,144 @@
+# CloudCart canary Rollout (report §4.8, O3/O4, REQ-F05..F09).
+# Stages 10/25/50/75/100 with background analysis from the first stage. A gate breach aborts the
+# candidate and nginx routes 100% back to stable without manual action; missing data pauses (REQ-OP02).
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: cloudcart-backend
+  labels:
+    app.kubernetes.io/name: cloudcart-backend
+    app.kubernetes.io/part-of: cloudcart
+spec:
+  replicas: 4
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 900
+  selector:
+    matchLabels:
+      app: cloudcart-backend
+  template:
+    metadata:
+      labels:
+        app: cloudcart-backend
+        app.kubernetes.io/name: cloudcart-backend
+        app.kubernetes.io/part-of: cloudcart
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
+        prometheus.io/path: /actuator/prometheus
+        # Release identity, written by .github/workflows/release.yml (see release-info.yaml patch).
+        release.gitops.io/version: v1.2.0
+        release.gitops.io/commit-sha: bootstrap
+        release.gitops.io/commit-time: ""
+        release.gitops.io/workflow-run: ""
+        # Lab-only: arm a fault on start-up for the automated faulty-candidate experiment (T-15).
+        lab.gitops.io/startup-fault: NORMAL
+    spec:
+      serviceAccountName: cloudcart-backend
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cloudcart
+          image: cloudcart-backend
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8081
+          env:
+            - name: APP_VERSION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['release.gitops.io/version']
+            - name: GIT_SHA
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['release.gitops.io/commit-sha']
+            - name: FAULT_STARTUP_MODE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['lab.gitops.io/startup-fault']
+            - name: APP_ENV
+              value: lab
+            - name: FAULT_LAB_ENABLED
+              value: "true"
+            - name: FAULT_LAB_SCOPE
+              value: CANARY_ONLY          # REQ-S03: only pods labelled role=canary may inject
+            - name: POD_LABELS_FILE
+              value: /etc/podinfo/labels
+            - name: DB_URL
+              value: jdbc:postgresql://cloudcart-db:5432/cloudcart
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef: { name: cloudcart-db, key: username }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: cloudcart-db, key: password }
+            - name: CLOUDCART_OPERATOR_TOKEN
+              valueFrom:
+                secretKeyRef: { name: cloudcart-operator, key: token, optional: true }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 200m, memory: 384Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: podinfo, mountPath: /etc/podinfo, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: podinfo
+          downwardAPI:
+            items:
+              - path: labels
+                fieldRef: { fieldPath: metadata.labels }
+        - name: tmp
+          emptyDir: {}
+  strategy:
+    canary:
+      stableService: cloudcart-backend-stable
+      canaryService: cloudcart-backend-canary
+      stableMetadata:
+        labels: { role: stable }
+      canaryMetadata:
+        labels: { role: canary }
+      trafficRouting:
+        nginx:
+          stableIngress: cloudcart
+      abortScaleDownDelaySeconds: 30
+      analysis:
+        templates:
+          - templateName: cloudcart-canary-health
+        startingStep: 1
+        args:
+          - name: namespace
+            valueFrom:
+              fieldRef: { fieldPath: metadata.namespace }
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+      steps:
+        - setWeight: 10
+        - pause: { duration: 90s }
+        - setWeight: 25
+        - pause: { duration: 90s }
+        - setWeight: 50
+        - pause: { duration: 90s }
+        - setWeight: 75
+        - pause: { duration: 90s }
+        - setWeight: 100
