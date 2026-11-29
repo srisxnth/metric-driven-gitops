@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund -w cloudcar
 RUN npm run build -w cloudcart-ui
 
 # ---- 2. Backend ------------------------------------------------------------------------------------
-FROM maven:3.9.9-eclipse-temurin-21 AS jar
+FROM maven:3.9-eclipse-temurin-26 AS jar
 WORKDIR /src
 COPY cloudcart/backend/pom.xml .
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
