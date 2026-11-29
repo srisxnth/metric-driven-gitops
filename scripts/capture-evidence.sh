@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Captures the evidence set from report Table 5.1 into evidence/runs/<utc-timestamp>-<label>/.
+# shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 need kubectl
 LABEL="${1:-manual}"
@@ -19,4 +20,4 @@ fi
 kubectl get analysisrun -n $NS -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.phase}{"\t"}{range .status.metricResults[*]}{.name}={.phase}({.measurements[-1:].value}) {end}{"\n"}{end}' \
   >"$OUT/gate-summary.tsv"
 git -C "$ROOT" log -5 --format='%h %cI %s' >"$OUT/git-log.txt"
-ok "evidence written: $(ls "$OUT" | tr '\n' ' ')"
+ok "evidence written to ${OUT#"$ROOT"/}"

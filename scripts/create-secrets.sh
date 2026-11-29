@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Creates the runtime secrets the manifests reference. Secrets never live in Git (REQ-S03).
 # Values are generated once and written to .lab-credentials (git-ignored) so you can log in.
+# shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 need kubectl
 CRED="$ROOT/.lab-credentials"
+# shellcheck source=/dev/null
 if [[ -f "$CRED" ]]; then source "$CRED"; fi
 : "${DB_PASSWORD:=$(rand 24)}" "${OPERATOR_TOKEN:=$(rand 32)}" "${RCC_VIEWER_PASSWORD:=$(rand 16)}" \
   "${RCC_OPERATOR_PASSWORD:=$(rand 16)}" "${RCC_INGEST_TOKEN:=$(rand 32)}" "${GRAFANA_PASSWORD:=$(rand 16)}"

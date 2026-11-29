@@ -4,6 +4,7 @@
 #   ./scripts/experiment.sh faulty HTTP_ERRORS      -> canary pods start in fault mode, analysis fails, rollout aborts
 # Faults: HIGH_LATENCY | HTTP_ERRORS | TRANSACTION_FAILURE.  The change is a commit to release.yaml, so Argo CD
 # applies it exactly like a real release (no kubectl edits; ADR-01). Evidence lands in evidence/runs/<timestamp>/.
+# shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 need git kubectl
 KIND="${1:-}"; FAULT="${2:-HTTP_ERRORS}"
