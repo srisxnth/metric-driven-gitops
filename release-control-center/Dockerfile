@@ -3,7 +3,7 @@
 # Produces one immutable image: React bundle served by the Spring Boot jar (report §5.7).
 
 # ---- 1. Frontend (npm workspaces, locked dependencies: REQ-Q08) -------------------------------------
-FROM node:22.11.0-alpine3.20 AS ui
+FROM node:24.1.0-alpine3.20 AS ui
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/design-system packages/design-system
