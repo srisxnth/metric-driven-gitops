@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund -w release-
 RUN npm run build -w release-control-center-ui
 
 # ---- 2. Backend ------------------------------------------------------------------------------------
-FROM maven:3.9.9-eclipse-temurin-21 AS jar
+FROM maven:3.9-eclipse-temurin-26 AS jar
 WORKDIR /src
 COPY release-control-center/backend/pom.xml .
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
