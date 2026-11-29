@@ -2,8 +2,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: default
 resources:
-  - ../../../base/release-control-center
+- ../../../base/release-control-center
 images:
-  - name: release-control-center
-    newName: ghcr.io/srisxnth/release-control-center
-    newTag: v2.0.0
+- digest: sha256:a093f5d3e818a4095902e9f6f2ac446dc16f70f4b85beda0aba00a3b0418bacb
+  name: release-control-center
+  newName: ghcr.io/srisxnth/release-control-center
