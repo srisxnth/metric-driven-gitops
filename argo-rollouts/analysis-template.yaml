@@ -1,0 +1,77 @@
+# Candidate-specific quality gates (report Table 3.2, REQ-F06, REQ-Q01..Q03, ADR-03).
+# Same thresholds and PromQL as io.releasecontrol.analysis.CandidateQueries / GatePolicy.
+#
+# Safety rules (report §2.5, §6.2 T-04, REQ-OP02):
+#  * every query filters on rollouts_pod_template_hash, so stable traffic cannot mask the candidate;
+#  * each ratio is only returned when the window holds enough samples ("and on() ... >= N");
+#  * an empty or NaN result matches neither condition => Inconclusive => the rollout pauses, never promotes.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: cloudcart-canary-health
+spec:
+  args:
+    - name: namespace
+    - name: canary-hash
+    - name: prometheus-address
+      value: http://prometheus.monitoring.svc.cluster.local:9090
+  metrics:
+    - name: http-success
+      interval: 30s
+      initialDelay: 30s
+      failureLimit: 1
+      inconclusiveLimit: 4
+      consecutiveErrorLimit: 3
+      successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] >= 0.98
+      failureCondition: len(result) > 0 && !isNaN(result[0]) && result[0] < 0.98
+      provider:
+        prometheus:
+          address: "{{args.prometheus-address}}"
+          timeout: 10
+          query: |
+            (
+              sum(rate(http_server_requests_seconds_count{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",uri=~"/api/.*",uri!~"/api/v1/(faults|release).*",status!~"5.."}[2m]))
+              /
+              sum(rate(http_server_requests_seconds_count{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",uri=~"/api/.*",uri!~"/api/v1/(faults|release).*"}[2m]))
+            )
+            and on()
+            sum(increase(http_server_requests_seconds_count{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",uri=~"/api/.*",uri!~"/api/v1/(faults|release).*"}[2m])) >= 30
+
+    - name: p95-latency
+      interval: 30s
+      initialDelay: 30s
+      failureLimit: 1
+      inconclusiveLimit: 4
+      consecutiveErrorLimit: 3
+      # seconds; 0.5 s == 500 ms
+      successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] <= 0.5
+      failureCondition: len(result) > 0 && !isNaN(result[0]) && result[0] > 0.5
+      provider:
+        prometheus:
+          address: "{{args.prometheus-address}}"
+          timeout: 10
+          query: |
+            histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",uri=~"/api/.*",uri!~"/api/v1/(faults|release).*"}[2m])))
+            and on()
+            sum(increase(http_server_requests_seconds_count{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",uri=~"/api/.*",uri!~"/api/v1/(faults|release).*"}[2m])) >= 30
+
+    - name: transaction-success
+      interval: 30s
+      initialDelay: 30s
+      failureLimit: 1
+      inconclusiveLimit: 4
+      consecutiveErrorLimit: 3
+      successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] >= 0.97
+      failureCondition: len(result) > 0 && !isNaN(result[0]) && result[0] < 0.97
+      provider:
+        prometheus:
+          address: "{{args.prometheus-address}}"
+          timeout: 10
+          query: |
+            (
+              sum(rate(cloudcart_orders_total{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",outcome="success"}[2m]))
+              /
+              sum(rate(cloudcart_orders_total{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",outcome=~"success|failure"}[2m]))
+            )
+            and on()
+            sum(increase(cloudcart_orders_total{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",outcome=~"success|failure"}[2m])) >= 10

@@ -1,0 +1,24 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloudcart-backend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: cloudcart-backend }
+---
+# Only CloudCart pods may reach the database (least privilege, report §4.7).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cloudcart-db-ingress
+spec:
+  podSelector:
+    matchLabels: { app: cloudcart-db }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: cloudcart-backend }
+      ports:
+        - { port: 5432, protocol: TCP }

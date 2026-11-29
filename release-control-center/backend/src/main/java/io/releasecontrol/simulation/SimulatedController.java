@@ -53,6 +53,7 @@ public class SimulatedController implements RolloutGateway, GitOpsGateway {
     private Instant completedAt;
     private Instant commitTime;
     private String commitSha;
+    private int attempts;
     private int failures;
     private int inconclusive;
     private final Deque<AnalysisRunView.Measurement> measurements = new ArrayDeque<>();
@@ -132,9 +133,11 @@ public class SimulatedController implements RolloutGateway, GitOpsGateway {
     /** Starts a new candidate (the equivalent of Argo CD syncing a new image digest from Git). */
     public synchronized RolloutView startCandidate(String tag) {
         if (candidateHash != null && !aborted) throw new ActionRejectedException("A canary is already in progress");
-        candidateTag = tag == null || tag.isBlank() ? cfg.candidateTag() : tag;
-        candidateHash = randomHash();
         commitSha = randomHash() + "e4b7d";
+        // The first candidate is the report's a82fc31; later ones are tagged with their short commit SHA.
+        candidateTag = tag != null && !tag.isBlank() ? tag : attempts == 0 ? cfg.candidateTag() : commitSha.substring(0, 7);
+        candidateHash = randomHash();
+        attempts++;
         commitTime = clock.instant().minus(Duration.ofMinutes(20 + ThreadLocalRandom.current().nextInt(90)));
         step = 0;
         paused = false;

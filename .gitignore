@@ -7,6 +7,7 @@ dist/
 *.iml
 .DS_Store
 .env
+.lab-credentials
 evidence/runs/*
 !evidence/runs/.gitkeep
 coverage/

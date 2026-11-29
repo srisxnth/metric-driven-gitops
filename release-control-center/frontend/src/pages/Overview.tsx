@@ -60,7 +60,8 @@ export function Overview() {
       )}
 
       {primary?.health && (
-        <Card className="section-gap" padded={false} title="Candidate health gates"
+        <Card className="section-gap" padded={false}
+          title={primary.rollout.candidateHash && primary.rollout.candidateHash !== primary.rollout.stableHash ? "Candidate health gates" : "Stable revision health"}
           description={<>Revision-specific queries on <span className="mono">rollouts_pod_template_hash="{primary.health.candidateHash}"</span></>}
           actions={<Badge tone={gateMeta[primary.health.verdict].tone}>{gateMeta[primary.health.verdict].label}</Badge>}>
           <GateTable gates={primary.health.gates} />

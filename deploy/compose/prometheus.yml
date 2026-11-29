@@ -1,0 +1,17 @@
+# Local lab: two static CloudCart containers stand in for the stable and canary ReplicaSets.
+# The labels match what kubernetes_sd + labelmap produce in-cluster, so the same PromQL works in both.
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: cloudcart
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["cloudcart-stable:8081"]
+        labels: { namespace: default, app: cloudcart-backend, role: stable, rollouts_pod_template_hash: stable }
+      - targets: ["cloudcart-canary:8081"]
+        labels: { namespace: default, app: cloudcart-backend, role: canary, rollouts_pod_template_hash: a82fc31 }
+  - job_name: release-control-center
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["release-control-center:8090"]
+        labels: { namespace: default, app: release-control-center }

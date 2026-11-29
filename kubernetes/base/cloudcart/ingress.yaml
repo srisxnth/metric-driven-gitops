@@ -1,0 +1,17 @@
+# Stable ingress. Argo Rollouts clones it into a weighted canary ingress (nginx canary annotations).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cloudcart
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: cloudcart.lab.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cloudcart-backend-stable
+                port: { name: http }

@@ -1,0 +1,21 @@
+# Stable and canary Services. Argo Rollouts injects the pod-template-hash selector into each one,
+# so traffic routing is revision-exact (REQ-OP01).
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudcart-backend-stable
+  labels: { app: cloudcart-backend }
+spec:
+  selector: { app: cloudcart-backend }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudcart-backend-canary
+  labels: { app: cloudcart-backend }
+spec:
+  selector: { app: cloudcart-backend }
+  ports:
+    - { name: http, port: 80, targetPort: http }

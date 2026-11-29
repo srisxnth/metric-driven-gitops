@@ -1,0 +1,93 @@
+# Continuous integration (report §3.2, REQ-F01). Every push and PR must pass before anything can be released.
+name: ci
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md", "evidence/**"]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend · ${{ matrix.service }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [cloudcart/backend, release-control-center/backend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - name: mvn verify (unit + integration tests, JaCoCo)
+        run: mvn -B -ntp -f ${{ matrix.service }}/pom.xml verify
+      - name: Test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-${{ strategy.job-index }}
+          path: |
+            ${{ matrix.service }}/target/surefire-reports
+            ${{ matrix.service }}/target/site/jacoco
+          if-no-files-found: ignore
+
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  manifests:
+    name: gitops manifests
+    runs-on: ubuntu-24.04
+    env:
+      KUSTOMIZE_VERSION: v5.5.0
+      KUBECONFORM_VERSION: v0.6.7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kustomize and kubeconform
+        run: |
+          curl -sSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar -xz -C /usr/local/bin
+      - name: Traffic script copy matches load-tests/
+        run: diff -u load-tests/store-traffic.js kubernetes/overlays/lab/traffic/store-traffic.js
+      - name: Render and validate every overlay (CRDs via the datree catalog)
+        run: |
+          set -euo pipefail
+          for dir in monitoring kubernetes/overlays/lab/cloudcart kubernetes/overlays/lab/release-control-center kubernetes/overlays/lab/traffic; do
+            echo "::group::$dir"
+            kustomize build "$dir" | kubeconform -strict -summary -kubernetes-version 1.31.0 \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+            echo "::endgroup::"
+          done
+          kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            argocd/
+      - name: Gate thresholds agree between AnalysisTemplate and RCC policy
+        run: |
+          set -euo pipefail
+          grep -q 'result\[0\] >= 0.98' argo-rollouts/analysis-template.yaml
+          grep -q 'result\[0\] <= 0.5'  argo-rollouts/analysis-template.yaml
+          grep -q 'result\[0\] >= 0.97' argo-rollouts/analysis-template.yaml
+          grep -q 'http-success-min-percent: 98.0'        release-control-center/backend/src/main/resources/application.yml
+          grep -q 'p95-max-millis: 500.0'                 release-control-center/backend/src/main/resources/application.yml
+          grep -q 'transaction-success-min-percent: 97.0' release-control-center/backend/src/main/resources/application.yml
+
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x scripts/*.sh

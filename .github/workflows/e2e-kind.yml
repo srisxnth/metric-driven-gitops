@@ -1,0 +1,78 @@
+# End-to-end proof on a throwaway kind cluster (report Chapter 5, T-14..T-18). Manual, because it takes ~25 min.
+# 1. healthy candidate  -> every gate passes at 10/25/50/75% -> promoted to 100%
+# 2. faulty candidate   -> canary pods start with the chosen fault -> AnalysisRun fails -> rollout aborts
+# Argo CD is skipped here (the GitOps loop is covered by the lab); manifests are applied from the same overlays.
+name: e2e-kind
+on:
+  workflow_dispatch:
+    inputs:
+      fault:
+        description: Fault for the faulty candidate
+        type: choice
+        options: [HTTP_ERRORS, HIGH_LATENCY, TRANSACTION_FAILURE]
+        default: HTTP_ERRORS
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kustomize and the rollouts plugin
+        run: |
+          curl -sSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin
+          source scripts/versions.env
+          curl -sSLo /usr/local/bin/kubectl-argo-rollouts "https://github.com/argoproj/argo-rollouts/releases/download/${ARGO_ROLLOUTS_VERSION}/kubectl-argo-rollouts-linux-amd64"
+          chmod +x /usr/local/bin/kubectl-argo-rollouts
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: gitops-lab
+          config: deploy/kind/cluster.yaml
+          node_image: kindest/node:v1.31.2
+      - name: Build images and load them into kind
+        run: |
+          docker build -q -f cloudcart/Dockerfile -t ghcr.io/srisxnth/cloudcart-backend:v1.2.0 .
+          docker build -q -f release-control-center/Dockerfile -t ghcr.io/srisxnth/release-control-center:v2.0.0 .
+          kind load docker-image --name gitops-lab ghcr.io/srisxnth/cloudcart-backend:v1.2.0 ghcr.io/srisxnth/release-control-center:v2.0.0
+      - name: Platform (ingress-nginx, Argo Rollouts)
+        run: |
+          source scripts/versions.env
+          kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/${INGRESS_NGINX_VERSION}/deploy/static/provider/kind/deploy.yaml"
+          kubectl create namespace argo-rollouts
+          kubectl apply -n argo-rollouts -f "https://github.com/argoproj/argo-rollouts/releases/download/${ARGO_ROLLOUTS_VERSION}/install.yaml"
+          kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=240s
+          kubectl -n argo-rollouts rollout status deploy/argo-rollouts --timeout=240s
+      - name: Workload, monitoring and traffic from the GitOps overlays
+        run: |
+          ./scripts/create-secrets.sh
+          for d in monitoring kubernetes/overlays/lab/cloudcart kubernetes/overlays/lab/release-control-center kubernetes/overlays/lab/traffic; do
+            kustomize build "$d" | kubectl apply --server-side -f -
+          done
+          kubectl -n monitoring rollout status deploy/prometheus --timeout=180s
+          kubectl argo rollouts status cloudcart-backend -n default --timeout 600s
+      - name: Healthy candidate is promoted
+        run: |
+          kubectl patch rollout cloudcart-backend -n default --type merge \
+            -p '{"spec":{"template":{"metadata":{"annotations":{"release.gitops.io/commit-sha":"e2e-healthy","release.gitops.io/commit-time":"'"$(date -u +%FT%TZ)"'"}}}}}'
+          sleep 15
+          kubectl argo rollouts status cloudcart-backend -n default --timeout 1200s
+          ./scripts/capture-evidence.sh healthy
+      - name: Faulty candidate is aborted
+        run: |
+          kubectl patch rollout cloudcart-backend -n default --type merge \
+            -p '{"spec":{"template":{"metadata":{"annotations":{"release.gitops.io/commit-sha":"e2e-faulty","lab.gitops.io/startup-fault":"${{ inputs.fault }}"}}}}}'
+          for i in $(seq 1 80); do
+            [[ "$(kubectl get rollout cloudcart-backend -n default -o jsonpath='{.status.abort}')" == "true" ]] && break
+            sleep 15
+          done
+          ./scripts/capture-evidence.sh "faulty-${{ inputs.fault }}"
+          test "$(kubectl get rollout cloudcart-backend -n default -o jsonpath='{.status.abort}')" == "true"
+          kubectl get analysisrun -n default -o jsonpath='{.items[*].status.phase}' | grep -q Failed
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-evidence
+          path: evidence/runs/

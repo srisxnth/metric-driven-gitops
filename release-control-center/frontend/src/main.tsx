@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@gitops/design-system";
+import "@gitops/design-system/styles.css";
 import "./app.css";
 import { App } from "./App";
 

@@ -1,0 +1,14 @@
+# Release identity for the desired revision. Updated by .github/workflows/release.yml on every release.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: cloudcart-backend
+spec:
+  template:
+    metadata:
+      annotations:
+        release.gitops.io/version: v1.2.0
+        release.gitops.io/commit-sha: bootstrap
+        release.gitops.io/commit-time: ""
+        release.gitops.io/workflow-run: ""
+        lab.gitops.io/startup-fault: NORMAL
