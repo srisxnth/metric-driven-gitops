@@ -12,6 +12,6 @@ patches:
     kind: Rollout
     name: cloudcart-backend
 images:
-- digest: sha256:f0368ec58b7f11332ffc60c14c1ad4a89e0df27a87f8f5b1c878143643a6f938
+- digest: sha256:1556ea6546517a6bfeff3586ca8cbbfa29d7f8e1bcc1dec4743734f1378d97e7
   name: cloudcart-backend
   newName: ghcr.io/srisxnth/cloudcart-backend
