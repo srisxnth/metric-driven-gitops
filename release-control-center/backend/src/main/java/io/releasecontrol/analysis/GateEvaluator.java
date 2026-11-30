@@ -3,7 +3,7 @@ package io.releasecontrol.analysis;
 import java.util.List;
 
 /**
- * Pure, deterministic gate evaluation (report §3.7: no AI in release decisions).
+ * Pure, deterministic gate evaluation (report §3.7: release decisions are rule-based and reproducible).
  * <p>Rules, verified by T-01..T-04:</p>
  * <ul>
  *   <li>boundaries are inclusive: 98% passes a >=98% gate and 500 ms passes a <=500 ms gate;</li>
