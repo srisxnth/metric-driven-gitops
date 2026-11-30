@@ -1,8 +1,55 @@
+# Minor and patch updates arrive as one grouped PR per ecosystem. Major upgrades of the core frameworks
+# (Spring Boot, fabric8, React, ESLint, Vite/Vitest, the Java toolchain image) are planned work, not bot PRs:
+# they change APIs and need a migration, so they are ignored here and tracked manually.
 version: 2
 updates:
-  - { package-ecosystem: maven, directory: /cloudcart/backend, schedule: { interval: weekly } }
-  - { package-ecosystem: maven, directory: /release-control-center/backend, schedule: { interval: weekly } }
-  - { package-ecosystem: npm, directory: /, schedule: { interval: weekly }, open-pull-requests-limit: 5 }
-  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directory: /cloudcart, schedule: { interval: monthly } }
-  - { package-ecosystem: docker, directory: /release-control-center, schedule: { interval: monthly } }
+  - package-ecosystem: maven
+    directories: [/cloudcart/backend, /release-control-center/backend]
+    schedule: { interval: weekly }
+    groups:
+      maven-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: org.springframework.boot:*
+        update-types: [version-update:semver-major]
+      - dependency-name: io.fabric8:*
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: react
+        update-types: [version-update:semver-major]
+      - dependency-name: react-dom
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/react*"
+        update-types: [version-update:semver-major]
+      - dependency-name: react-router-dom
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint*
+        update-types: [version-update:semver-major]
+      - dependency-name: "@eslint/*"
+        update-types: [version-update:semver-major]
+      - dependency-name: vite
+        update-types: [version-update:semver-major]
+      - dependency-name: vitest
+        update-types: [version-update:semver-major]
+      - dependency-name: "@vitejs/*"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directories: [/cloudcart, /release-control-center]
+    schedule: { interval: monthly }
+    ignore:
+      # The build toolchain is pinned to the Java 21 LTS line that matches the distroless runtime image;
+      # Dependabot reads the temurin suffix as a version and proposes non-LTS JDKs, so it is bumped by hand.
+      - dependency-name: maven
