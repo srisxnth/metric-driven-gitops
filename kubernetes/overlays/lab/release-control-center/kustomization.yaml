@@ -4,6 +4,6 @@ namespace: default
 resources:
 - ../../../base/release-control-center
 images:
-- digest: sha256:a093f5d3e818a4095902e9f6f2ac446dc16f70f4b85beda0aba00a3b0418bacb
+- digest: sha256:1e332703806707918a1336ab77bde894d4674e3b3fb3b931bf0222bf6e58d0dd
   name: release-control-center
   newName: ghcr.io/srisxnth/release-control-center
