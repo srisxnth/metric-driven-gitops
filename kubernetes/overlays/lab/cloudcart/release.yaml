@@ -7,8 +7,8 @@ spec:
   template:
     metadata:
       annotations:
-        release.gitops.io/version: 0aa9758
-        release.gitops.io/commit-sha: 0aa97584e33a1459da9d5c94a28f47392466503a
-        release.gitops.io/commit-time: "2026-11-30T04:43:51Z"
-        release.gitops.io/workflow-run: "https://github.com/srisxnth/metric-driven-gitops/actions/runs/46355168837"
+        release.gitops.io/version: 2925a64
+        release.gitops.io/commit-sha: 2925a64fa4305770e6e80167a48cb7d4c98e8f5f
+        release.gitops.io/commit-time: "2026-11-30T05:48:50Z"
+        release.gitops.io/workflow-run: "https://github.com/srisxnth/metric-driven-gitops/actions/runs/46362167375"
         lab.gitops.io/startup-fault: NORMAL
